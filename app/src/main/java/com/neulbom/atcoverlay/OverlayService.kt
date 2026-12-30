@@ -52,8 +52,9 @@ class OverlayService : Service() {
 
     private fun build(url: String) {
         val dm = resources.displayMetrics
-        val w = (dm.widthPixels * 0.5).toInt()
-        val hgt = (dm.heightPixels * 0.5).toInt()
+        // 가로로 넓고 세로로 낮게 (위쪽 띠 형태)
+        val w = (dm.widthPixels * 0.92).toInt()
+        val hgt = (dm.heightPixels * 0.40).toInt()
 
         val type = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O)
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
@@ -66,8 +67,8 @@ class OverlayService : Service() {
             PixelFormat.TRANSLUCENT
         ).apply {
             gravity = Gravity.TOP or Gravity.START
-            x = dm.widthPixels - w - 24
-            y = 48
+            x = (dm.widthPixels - w) / 2
+            y = 40
         }
 
         val fl = FrameLayout(this)
