@@ -33,7 +33,7 @@ class MainActivity : Activity() {
             textSize = 24f
         }
         val guide = TextView(this).apply {
-            text = "아래 1→2 순서로 권한을 켠 뒤 3)으로 띄우세요.\n주차앱 입력칸을 누르면 자동으로 숨고, 입력이 멈추면 2초 뒤 다시 뜹니다."
+            text = "1) 권한을 켠 뒤 2)로 띄우세요.\n창을 누르면 '약' 동그라미로 접히고, 동그라미를 누르면 다시 펴집니다."
             textSize = 14f
             setPadding(0, 16, 0, 16)
         }
@@ -59,13 +59,7 @@ class MainActivity : Activity() {
             )
         }
 
-        val b2 = Button(this).apply { text = "2) 접근성 켜기 (복약확인)" }
-        b2.setOnClickListener {
-            startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
-            toast("목록에서 '복약확인'을 켜주세요")
-        }
-
-        val b3 = Button(this).apply { text = "3) 복약창 띄우기" }
+        val b3 = Button(this).apply { text = "2) 복약창 띄우기" }
         b3.setOnClickListener {
             if (!Settings.canDrawOverlays(this)) {
                 toast("먼저 1) 권한을 허용하세요")
@@ -83,7 +77,7 @@ class MainActivity : Activity() {
             toast("복약창 끔")
         }
 
-        listOf(title, guide, url, save, b1, b2, b3, b4).forEach { root.addView(it, lp()) }
+        listOf(title, guide, url, save, b1, b3, b4).forEach { root.addView(it, lp()) }
         setContentView(ScrollView(this).apply { addView(root) })
     }
 
