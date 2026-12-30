@@ -124,8 +124,8 @@ class OverlayService : Service() {
         }
 
         // 4) 끄기 버튼 (오른쪽 위)
-        val off = Button(this).apply { text = "✕ 끄기"; textSize = 11f; setBackgroundColor(0xFFD32F2F.toInt()); setTextColor(Color.WHITE) }
-        off.setOnClickListener { stopSelf() }
+        val off = Button(this).apply { text = "— 접기"; textSize = 11f; setBackgroundColor(0xCC455A64.toInt()); setTextColor(Color.WHITE) }
+        off.setOnClickListener { hideToBubble() }
         c.addView(off, FrameLayout.LayoutParams(-2, 64).apply {
             gravity = Gravity.TOP or Gravity.END; topMargin = 2; rightMargin = 2
         })
