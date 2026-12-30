@@ -32,7 +32,7 @@ class MainActivity : Activity() {
             text = "복약확인 오버레이"
             textSize = 24f
         }
-        val hint = TextView(this).apply {
+        val guide = TextView(this).apply {
             text = "아래 1→2 순서로 권한을 켠 뒤 3)으로 띄우세요.\n주차앱 입력칸을 누르면 자동으로 숨고, 입력이 멈추면 2초 뒤 다시 뜹니다."
             textSize = 14f
             setPadding(0, 16, 0, 16)
@@ -83,7 +83,7 @@ class MainActivity : Activity() {
             toast("복약창 끔")
         }
 
-        listOf(title, hint, url, save, b1, b2, b3, b4).forEach { root.addView(it, lp()) }
+        listOf(title, guide, url, save, b1, b2, b3, b4).forEach { root.addView(it, lp()) }
         setContentView(ScrollView(this).apply { addView(root) })
     }
 
