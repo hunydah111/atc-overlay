@@ -8,6 +8,7 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.Color
 import android.graphics.PixelFormat
+import android.graphics.drawable.GradientDrawable
 import android.os.Build
 import android.os.Handler
 import android.os.IBinder
@@ -20,19 +21,24 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.Button
 import android.widget.FrameLayout
+import android.widget.TextView
+import kotlin.math.abs
 
 class OverlayService : Service() {
 
     private lateinit var wm: WindowManager
     private var root: FrameLayout? = null
+    private var content: FrameLayout? = null
+    private var bubble: TextView? = null
     private var web: WebView? = null
     private lateinit var lp: WindowManager.LayoutParams
-    private val h = Handler(Looper.getMainLooper())
-    private var hidden = false
-    private val showRun = Runnable { showOverlay() }
+    private var savedW = 0
+    private var savedH = 0
+    private var bubbleMode = false
     private var base = "http://172.30.1.46:8790"
     private var startIndex = 0
     private val PAGE = 4
+    private val BUB = 150
 
     companion object {
         @Volatile var instance: OverlayService? = null
@@ -49,7 +55,7 @@ class OverlayService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         intent?.getStringExtra("url")?.takeIf { it.isNotBlank() }?.let { base = originOf(it) }
-        if (root == null) build() else web?.loadUrl(padUrl())
+        if (root == null) build() else { showMain(); web?.loadUrl(padUrl()) }
         return START_STICKY
     }
 
@@ -64,6 +70,7 @@ class OverlayService : Service() {
         val dm = resources.displayMetrics
         val w = (dm.widthPixels * 0.92).toInt()
         val hgt = (dm.heightPixels * 0.40).toInt()
+        savedW = w; savedH = hgt
 
         val type = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O)
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
@@ -81,8 +88,9 @@ class OverlayService : Service() {
         }
 
         val fl = FrameLayout(this)
+        val c = FrameLayout(this)
 
-        // 1) 웹뷰 (복약 내용, 표시용)
+        // 1) 웹뷰 (복약 내용)
         val wv = WebView(this)
         wv.settings.javaScriptEnabled = true
         wv.settings.domStorageEnabled = true
@@ -90,19 +98,19 @@ class OverlayService : Service() {
         wv.settings.loadWithOverviewMode = true
         wv.webViewClient = WebViewClient()
         wv.loadUrl(padUrl())
-        fl.addView(wv, FrameLayout.LayoutParams(-1, -1))
+        c.addView(wv, FrameLayout.LayoutParams(-1, -1))
         web = wv
 
-        // 2) 탭 캐처 — 창 아무 데나 누르면 숨김(뒤의 주차칸을 누르기 편하게)
+        // 2) 탭 캐처 — 본문 아무 데나 누르면 동그라미로 축소
         val catcher = View(this)
         catcher.setBackgroundColor(Color.TRANSPARENT)
-        catcher.setOnClickListener { onInputActivity() }
-        fl.addView(catcher, FrameLayout.LayoutParams(-1, -1))
+        catcher.setOnClickListener { hideToBubble() }
+        c.addView(catcher, FrameLayout.LayoutParams(-1, -1))
 
-        // 3) 상단 드래그 핸들 (이동)
+        // 3) 상단 드래그 핸들
         val handle = View(this)
         handle.setBackgroundColor(0x3300AAFF)
-        fl.addView(handle, FrameLayout.LayoutParams(-1, 56))
+        c.addView(handle, FrameLayout.LayoutParams(-1, 56))
         var ix = 0; var iy = 0; var dx = 0f; var dy = 0f
         handle.setOnTouchListener { _, e ->
             when (e.action) {
@@ -115,22 +123,29 @@ class OverlayService : Service() {
             }
         }
 
-        // 4) 이전 / 다음 버튼 (왼쪽 아래)
+        // 4) 끄기 버튼 (오른쪽 위)
+        val off = Button(this).apply { text = "✕ 끄기"; textSize = 11f; setBackgroundColor(0xFFD32F2F.toInt()); setTextColor(Color.WHITE) }
+        off.setOnClickListener { stopSelf() }
+        c.addView(off, FrameLayout.LayoutParams(-2, 64).apply {
+            gravity = Gravity.TOP or Gravity.END; topMargin = 2; rightMargin = 2
+        })
+
+        // 5) 이전 / 다음 (왼쪽 아래)
         val prev = Button(this).apply { text = "◀ 이전"; textSize = 12f }
         val next = Button(this).apply { text = "다음 ▶"; textSize = 12f }
         prev.setOnClickListener { page(-PAGE) }
         next.setOnClickListener { page(PAGE) }
-        fl.addView(prev, FrameLayout.LayoutParams(-2, -2).apply {
+        c.addView(prev, FrameLayout.LayoutParams(-2, -2).apply {
             gravity = Gravity.BOTTOM or Gravity.START; leftMargin = 8; bottomMargin = 8
         })
-        fl.addView(next, FrameLayout.LayoutParams(-2, -2).apply {
+        c.addView(next, FrameLayout.LayoutParams(-2, -2).apply {
             gravity = Gravity.BOTTOM or Gravity.START; leftMargin = 150; bottomMargin = 8
         })
 
-        // 5) 우하단 리사이즈 핸들
+        // 6) 우하단 리사이즈
         val rz = View(this)
         rz.setBackgroundColor(0x55FF8800.toInt())
-        fl.addView(rz, FrameLayout.LayoutParams(72, 72).apply {
+        c.addView(rz, FrameLayout.LayoutParams(72, 72).apply {
             gravity = Gravity.BOTTOM or Gravity.END
         })
         var iw = 0; var ih = 0; var rx = 0f; var ry = 0f
@@ -140,11 +155,40 @@ class OverlayService : Service() {
                 MotionEvent.ACTION_MOVE -> {
                     lp.width = (iw + (e.rawX - rx)).toInt().coerceAtLeast(320)
                     lp.height = (ih + (e.rawY - ry)).toInt().coerceAtLeast(180)
+                    savedW = lp.width; savedH = lp.height
                     try { wm.updateViewLayout(root, lp) } catch (_: Exception) {}; true
                 }
                 else -> false
             }
         }
+
+        fl.addView(c, FrameLayout.LayoutParams(-1, -1))
+        content = c
+
+        // 7) 축소된 동그라미 "약"
+        val bub = TextView(this).apply {
+            text = "약"; textSize = 20f; setTextColor(Color.WHITE)
+            gravity = Gravity.CENTER
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL; setColor(0xEE1E88E5.toInt())
+            }
+            visibility = View.GONE
+        }
+        var bix = 0; var biy = 0; var bdx = 0f; var bdy = 0f; var moved = false
+        bub.setOnTouchListener { _, e ->
+            when (e.action) {
+                MotionEvent.ACTION_DOWN -> { bix = lp.x; biy = lp.y; bdx = e.rawX; bdy = e.rawY; moved = false; true }
+                MotionEvent.ACTION_MOVE -> {
+                    if (abs(e.rawX - bdx) > 12 || abs(e.rawY - bdy) > 12) moved = true
+                    lp.x = bix + (e.rawX - bdx).toInt(); lp.y = biy + (e.rawY - bdy).toInt()
+                    try { wm.updateViewLayout(root, lp) } catch (_: Exception) {}; true
+                }
+                MotionEvent.ACTION_UP -> { if (!moved) showMain(); true }
+                else -> false
+            }
+        }
+        fl.addView(bub, FrameLayout.LayoutParams(BUB, BUB))
+        bubble = bub
 
         root = fl
         try { wm.addView(fl, lp) } catch (_: Exception) {}
@@ -157,17 +201,29 @@ class OverlayService : Service() {
         }
     }
 
-    /** 창을 눌렀거나, 다른 앱에서 상호작용 중 → 숨김 + 2초 뒤 복귀 */
-    fun onInputActivity() {
-        h.post {
-            h.removeCallbacks(showRun)
-            hideOverlay()
-            h.postDelayed(showRun, 2000)
+    /** 창을 눌렀거나 다른 앱 상호작용 → 동그라미로 축소, 그대로 유지 */
+    fun hideToBubble() {
+        Handler(Looper.getMainLooper()).post {
+            if (bubbleMode || root == null) return@post
+            content?.visibility = View.GONE
+            bubble?.visibility = View.VISIBLE
+            lp.width = BUB; lp.height = BUB
+            try { wm.updateViewLayout(root, lp) } catch (_: Exception) {}
+            bubbleMode = true
         }
     }
 
-    private fun hideOverlay() { root?.let { if (!hidden) { it.visibility = View.GONE; hidden = true } } }
-    private fun showOverlay() { root?.let { if (hidden) { it.visibility = View.VISIBLE; hidden = false } } }
+    /** (호환) 접근성 서비스가 부르는 이름 */
+    fun onInputActivity() = hideToBubble()
+
+    private fun showMain() {
+        if (!bubbleMode) return
+        bubble?.visibility = View.GONE
+        content?.visibility = View.VISIBLE
+        lp.width = savedW; lp.height = savedH
+        try { wm.updateViewLayout(root, lp) } catch (_: Exception) {}
+        bubbleMode = false
+    }
 
     private fun buildNotification(): Notification {
         val ch = "overlay"
@@ -182,8 +238,7 @@ class OverlayService : Service() {
 
     override fun onDestroy() {
         super.onDestroy()
-        h.removeCallbacks(showRun)
         try { root?.let { wm.removeView(it) } } catch (_: Exception) {}
-        root = null; web = null; instance = null
+        root = null; content = null; bubble = null; web = null; instance = null
     }
 }
