@@ -39,8 +39,8 @@ class MainActivity : Activity() {
         }
 
         val url = EditText(this).apply {
-            hint = "복약확인 주소"
-            setText(sp.getString("url", "http://172.30.1.46:8790/float"))
+            hint = "PC 주소 (예: http://172.30.1.46:8790)"
+            setText(sp.getString("url", "http://172.30.1.46:8790"))
             textSize = 14f
         }
         val save = Button(this).apply { text = "주소 저장" }
